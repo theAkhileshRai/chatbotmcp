@@ -1,10 +1,7 @@
 # chatbotmcp
 
-I'll create a short TODO plan for fixing the FastAPI/Starlette version error and testing the server.
+Testing the server.
 
-Created 4 todos
-
-Diagnosis: your environment has an older/incompatible Starlette installed — FastAPI calls Router with kwargs newer Starlette requires. Update packages.
 
 Commands to run (from repo root). First check versions:
 - pip show fastapi starlette

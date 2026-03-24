@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crisis Bridge</title>
+  <link rel="stylesheet" href="../static/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-css.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-markup.min.js"></script>
+
+</head>
+<body>
+  <div class="start-container">
+    <!-- Logo -->
+    <div class="logo">
+      <img src="../static/img/logo.png" alt="Logo">
+    </div>
+    <!-- Start Chat Button -->
+    <!-- <div class="start-btn-container">
+      <button id="startChatBtn">Start Chat</button>
+    </div> -->
+    <div class="start-btn-container">
+      <button id="startChatBtn" class="primary">Start Chat</button>
+    </div>
+  </div>
+
+  <!-- Chat Container (hidden initially) -->
+<!-- Chat Card (hidden initially, shown after Start) -->
+  <div class="chat-card hidden" id="chatContainer" aria-hidden="true">
+    <div class="chat-header">
+      <h2>Crisis Bridge</h2>
+      <div class="header-controls">
+        <span class="status">Online</span>
+      </div>
+    </div>
+
+    <div class="chat-box" id="chatBox">
+      <!-- existing messages will be appended here -->
+    </div>
+
+    <form id="chatForm" class="chat-form" autocomplete="off">
+      <input type="text" id="messageInput" placeholder="Type a message..." required />
+      <button type="submit" class="primary">Send</button>
+    </form>
+  </div>
+
+<script>
+/* -------------------------
+  Helper: escape HTML (basic)
+  ------------------------- */
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/* -------------------------
+  Markdown -> safe HTML renderer
+  - escapes input first to avoid XSS
+  - supports ```lang\ncode``` blocks, inline `code`
+  - simple bold/italic
+  ------------------------- */
+function renderMarkdownToHtml(text) {
+  if (text == null) return '';
+
+  // Normalize newlines
+  text = String(text).replace(/\r\n/g, "\n");
+
+  // Escape whole text first
+  let escaped = escapeHtml(text);
+
+  // Replace triple-backtick code blocks: ```lang\ncode\n```
+  // We operate on escaped text so code remains safe.
+  escaped = escaped.replace(/```([a-zA-Z0-9_-]+)?\n([\s\S]*?)```/g, function(_, lang, code) {
+    lang = lang ? lang.toLowerCase() : 'plaintext';
+    // code is already escaped, trim extra leading/trailing newlines
+    const trimmed = code.replace(/^\n+|\n+$/g, "");
+    return `<pre><code class="language-${escapeHtml(lang)}">${trimmed}</code></pre>`;
+  });
+
+  // Inline code `code`
+  escaped = escaped.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+  // Bold **text**
+  escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+  // Italic *text*
+  escaped = escaped.replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+  // Convert single newlines into <br> (but keep double newlines as paragraph breaks)
+  escaped = escaped.replace(/\n\n/g, '</p><p>');
+  // wrap paragraphs (guard against empty)
+  if (escaped.indexOf('<p>') === -1) {
+    escaped = '<p>' + escaped + '</p>';
+  } else {
+    escaped = '<p>' + escaped + '</p>';
+  }
+  escaped = escaped.replace(/<\/p><p><\/p>/g, ''); // remove accidental empty
+
+  return escaped;
+}
+
+/* -------------------------
+  Add "Copy" button to code blocks
+  ------------------------- */
+function addCopyButtonsTo(node) {
+  if (!node) return;
+  const pres = node.querySelectorAll('pre');
+  pres.forEach(pre => {
+    // avoid adding duplicate copy buttons
+    if (pre.querySelector('.code-copy-btn')) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'code-copy-btn';
+    btn.textContent = 'Copy';
+    btn.title = 'Copy code';
+    // style via inline to avoid missing CSS (you can move to stylesheet)
+    btn.style.position = 'absolute';
+    btn.style.right = '8px';
+    btn.style.top = '8px';
+    btn.style.padding = '6px 8px';
+    btn.style.fontSize = '12px';
+    btn.style.borderRadius = '6px';
+    btn.style.border = 'none';
+    btn.style.cursor = 'pointer';
+    btn.style.background = 'rgba(0,0,0,0.06)';
+    btn.style.backdropFilter = 'blur(2px)';
+
+    // container wrapper to allow absolute positioning
+    const wrapper = document.createElement('div');
+    wrapper.style.position = 'relative';
+    wrapper.style.margin = '8px 0';
+
+    // move pre into wrapper
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.appendChild(pre);
+    wrapper.appendChild(btn);
+
+    btn.addEventListener('click', async () => {
+      // get plain text from code element (unescaped)
+      const codeEl = pre.querySelector('code');
+      if (!codeEl) return;
+
+      // Use textContent which will be the actual code (Prism leaves it as text)
+      const codeText = codeEl.textContent;
+      try {
+        await navigator.clipboard.writeText(codeText);
+        btn.textContent = 'Copied';
+        setTimeout(() => btn.textContent = 'Copy', 1500);
+      } catch (err) {
+        console.error('Copy failed', err);
+        btn.textContent = 'Copy';
+      }
+    });
+  });
+}
+
+/* -------------------------
+  Main: UI wiring
+  ------------------------- */
+document.addEventListener('DOMContentLoaded', () => {
+  const startBtn = document.getElementById("startChatBtn");
+  const startContainer = document.querySelector(".start-container");
+  const chatCard = document.getElementById("chatContainer");
+  const messageInput = document.getElementById("messageInput");
+  const chatForm = document.getElementById("chatForm");
+  const chatBox = document.getElementById("chatBox");
+
+  // Defensive existence checks
+  if (!chatCard || !chatForm || !chatBox) {
+    console.warn('Missing chat elements in DOM. Check IDs/classes.');
+    return;
+  }
+
+  // Start button behavior (animated)
+  if (startBtn && startContainer && chatCard) {
+    startBtn.addEventListener('click', () => {
+      startContainer.style.display = 'none';
+      chatCard.classList.remove('hidden');
+      chatCard.classList.add('visible');
+      chatCard.setAttribute('aria-hidden', 'false');
+
+      setTimeout(() => {
+        if (messageInput) messageInput.focus();
+      }, 260);
+    });
+  }
+
+  // Form submit: clear input immediately, append user msg, request server
+  chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!messageInput) return;
+
+    const raw = messageInput.value || '';
+    const message = raw.trim();
+    if (!message) {
+      // optionally do small shake or feedback — skip for now
+      return;
+    }
+
+    // Clear input immediately (guaranteed)
+    messageInput.value = '';
+
+    // Append user message
+    const userMsg = document.createElement('div');
+    userMsg.className = 'message user';
+    // allow simple markup for user-side display but escape to be safe
+    userMsg.textContent = `You: ${message}`;
+    chatBox.appendChild(userMsg);
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    // Add a typing placeholder for bot
+    const typing = document.createElement('div');
+    typing.className = 'message bot message-typing-placeholder';
+    typing.textContent = '...';
+    chatBox.appendChild(typing);
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    try {
+      const resp = await fetch('/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ message })
+      });
+
+      // remove typing placeholder
+      typing.remove();
+
+      if (!resp.ok) {
+        const errMsg = document.createElement('div');
+        errMsg.className = 'message bot';
+        errMsg.textContent = `Server error: ${resp.status} ${resp.statusText}`;
+        chatBox.appendChild(errMsg);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        return;
+      }
+
+      const data = await resp.json();
+      const reply = (data && data.reply) ? data.reply : 'No response from server.';
+
+      // Render markdown -> sanitized HTML
+      const html = renderMarkdownToHtml(reply);
+
+      const botMsg = document.createElement('div');
+      botMsg.className = 'message bot';
+      botMsg.innerHTML = html;
+      chatBox.appendChild(botMsg);
+
+      // Run Prism highlighting on new code blocks
+      if (window.Prism) {
+        // Prism.highlightAll() is fine; for better perf you can highlight specific elements.
+        Prism.highlightAllUnder(botMsg);
+      }
+
+      // Add copy buttons to any code blocks we just inserted
+      addCopyButtonsTo(botMsg);
+
+      chatBox.scrollTop = chatBox.scrollHeight;
+    } catch (err) {
+      // remove typing placeholder
+      typing.remove();
+
+      const errMsg = document.createElement('div');
+      errMsg.className = 'message bot';
+      errMsg.textContent = 'Error: could not reach server.';
+      chatBox.appendChild(errMsg);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      console.error(err);
+    }
+  });
+
+  // Optional: allow pressing Escape to clear input quickly
+  if (messageInput) {
+    messageInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') messageInput.value = '';
+    });
+  }
+});
+</script>
+
+    
+  </script>
+</body>
+</html>

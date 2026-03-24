@@ -1,0 +1,14 @@
+chatbot/
+├── backend/
+│   ├── static/
+│   │   ├── style.css
+│   │   └── img/
+│   │       └── logo.png
+│   ├── templates/
+│   │   └── index.html
+│   ├── app.py
+|   ├── __init__.py
+│   ├── hbna_ai.py
+│   └── .env
+└── infra/
+    └── main.bicep
